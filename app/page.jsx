@@ -359,10 +359,330 @@ function AnalyticsTab({ trades, kpi }) {
   );
 }
 
-function SignalTab({ data }) {
+function SignalTab({ data, config }) {
   const sc = s => s === "STRONG" ? C.green : s === "WEAK" ? C.red : C.orange;
   const ti = t => t === "UP" ? "🟢" : t === "DOWN" ? "🔴" : "🟡";
-  return (<div>{Object.entries(data).map(([coin, tfs]) => (<Section key={coin} title={`🪙 ${coin}`}><DataTable headers={["TF", "Price", "ATR%", "RSI", "Trend", "Momentum", "Signal"]} rows={tfs.map(tf => tf.error ? [tf.tf, "—", "—", "—", "—", "—", "⚠️ N/A"] : [tf.tf, { v: "$" + tf.lastPx?.toFixed(2), style: { fontFamily: "monospace" } }, { v: tf.atrPct?.toFixed(2) + "%", style: { fontFamily: "monospace" } }, { v: tf.rsi?.toFixed(1), style: { color: tf.rsi > 70 ? C.red : tf.rsi < 30 ? C.green : C.tx1, fontWeight: 600 } }, { v: ti(tf.trend) + " " + tf.trend, style: { color: tf.trend === "UP" ? C.green : tf.trend === "DOWN" ? C.red : C.orange } }, { v: (tf.mom >= 0 ? "+" : "") + tf.mom?.toFixed(2) + "%", style: { color: tf.mom >= 0 ? C.green : C.red, fontFamily: "monospace" } }, { v: tf.signal, style: { color: sc(tf.signal), fontWeight: 700 } }])} /></Section>))}</div>);
+
+  // Position sizing calculation per coin using 1D ATR
+  const posSize = (coin, tfs) => {
+    const daily = tfs.find(tf => tf.tf === "1D" && !tf.error);
+    if (!daily) return null;
+    const riskAmt = config.account_balance * (config.risk_per_trade / 100);
+    const stopDist = daily.atr * 2; // 2x ATR stop
+    const size = stopDist > 0 ? riskAmt / stopDist : 0;
+    const notional = size * daily.lastPx;
+    const lev = config.account_balance > 0 ? notional / config.account_balance : 0;
+    const dailyVol = daily.atrPct;
+    const volRegime = dailyVol > 5 ? "HIGH" : dailyVol > 2.5 ? "MEDIUM" : "LOW";
+    const maxLev = volRegime === "HIGH" ? 2 : volRegime === "MEDIUM" ? 5 : 10;
+    return { riskAmt, stopDist, size, notional, lev, dailyVol, volRegime, maxLev, price: daily.lastPx };
+  };
+
+  return (
+    <div>
+      {Object.entries(data).map(([coin, tfs]) => {
+        const ps = posSize(coin, tfs);
+        return (
+          <div key={coin}>
+            <Section title={`🪙 ${coin}`}>
+              <DataTable headers={["TF", "Price", "ATR%", "RSI", "Trend", "Momentum", "Signal"]}
+                rows={tfs.map(tf => tf.error ? [tf.tf, "—", "—", "—", "—", "—", "⚠️ N/A"] : [
+                  tf.tf,
+                  { v: "$" + tf.lastPx?.toFixed(2), style: { fontFamily: "monospace" } },
+                  { v: tf.atrPct?.toFixed(2) + "%", style: { fontFamily: "monospace" } },
+                  { v: tf.rsi?.toFixed(1), style: { color: tf.rsi > 70 ? C.red : tf.rsi < 30 ? C.green : C.tx1, fontWeight: 600 } },
+                  { v: ti(tf.trend) + " " + tf.trend, style: { color: tf.trend === "UP" ? C.green : tf.trend === "DOWN" ? C.red : C.orange } },
+                  { v: (tf.mom >= 0 ? "+" : "") + tf.mom?.toFixed(2) + "%", style: { color: tf.mom >= 0 ? C.green : C.red, fontFamily: "monospace" } },
+                  { v: tf.signal, style: { color: sc(tf.signal), fontWeight: 700 } },
+                ])} />
+            </Section>
+            {ps && (
+              <div style={{ background: C.bg2, borderRadius: 12, padding: "16px 20px", border: `1px solid ${C.cyan}40`, marginBottom: 24, marginTop: -12 }}>
+                <div style={{ color: C.cyan, fontSize: 13, fontWeight: 700, marginBottom: 12 }}>📐 Position Sizing — {coin}</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 12 }}>
+                  {[
+                    ["Account", fmt$(config.account_balance), C.tx1],
+                    ["Risk", `${config.risk_per_trade}% = ${fmt$(ps.riskAmt)}`, C.orange],
+                    ["Stop (2×ATR)", fmt$(ps.stopDist), C.red],
+                    ["Size", ps.size < 1 ? ps.size.toFixed(4) + " " + coin : ps.size.toFixed(2) + " " + coin, C.tx0],
+                    ["Notional", fmt$(ps.notional), C.blue],
+                    ["Leverage", ps.lev.toFixed(1) + "x", ps.lev > ps.maxLev ? C.red : C.green],
+                    ["Vol Regime", ps.volRegime, ps.volRegime === "HIGH" ? C.red : ps.volRegime === "MEDIUM" ? C.orange : C.green],
+                    ["Max Lev", ps.maxLev + "x", C.tx2],
+                  ].map(([l, v, c], i) => (
+                    <div key={i}>
+                      <div style={{ color: C.tx2, fontSize: 10, marginBottom: 2 }}>{l}</div>
+                      <div style={{ color: c, fontSize: 14, fontWeight: 600, fontFamily: "monospace" }}>{v}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ═══════════════════════════════
+//  TAB: Config
+// ═══════════════════════════════
+
+function ConfigTab({ config, setConfig, onReload, mode }) {
+  const [wlInput, setWlInput] = useState("");
+
+  const Field = ({ label, desc, children }) => (
+    <div style={{ marginBottom: 16 }}>
+      <label style={{ color: C.tx1, fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>{label}</label>
+      {desc && <div style={{ color: C.tx2, fontSize: 11, marginBottom: 6 }}>{desc}</div>}
+      {children}
+    </div>
+  );
+
+  const inputStyle = { background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 14px", color: C.tx0, fontSize: 14, fontFamily: "monospace", width: "100%", transition: "border .2s", outline: "none" };
+
+  const handleAddCoin = () => {
+    const coin = wlInput.trim().toUpperCase();
+    if (coin && !config.watchlist.includes(coin)) {
+      setConfig({ ...config, watchlist: [...config.watchlist, coin] });
+      setWlInput("");
+    }
+  };
+
+  const handleRemoveCoin = (coin) => {
+    setConfig({ ...config, watchlist: config.watchlist.filter(c => c !== coin) });
+  };
+
+  const gateItems = config.gate_checklist || [];
+
+  const handleGateChange = (idx, val) => {
+    const next = [...gateItems];
+    next[idx] = val;
+    setConfig({ ...config, gate_checklist: next });
+  };
+  const handleGateAdd = () => {
+    setConfig({ ...config, gate_checklist: [...gateItems, "New Item"] });
+  };
+  const handleGateRemove = (idx) => {
+    setConfig({ ...config, gate_checklist: gateItems.filter((_, i) => i !== idx) });
+  };
+
+  return (
+    <div style={{ maxWidth: 700 }}>
+      {/* Data Settings */}
+      <Section title="⚙️ Data Settings">
+        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
+          <Field label="Lookback Days" desc="거래 내역을 몇 일 전까지 가져올지 설정합니다">
+            <input type="number" value={config.lookback_days} onChange={e => setConfig({ ...config, lookback_days: Math.max(1, parseInt(e.target.value) || 30) })} style={inputStyle} />
+          </Field>
+        </div>
+      </Section>
+
+      {/* Risk Settings */}
+      <Section title="💰 Risk Management">
+        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+            <Field label="Account Balance ($)" desc="포지션 사이징 계산에 사용됩니다">
+              <input type="number" value={config.account_balance} onChange={e => setConfig({ ...config, account_balance: Math.max(0, parseFloat(e.target.value) || 0) })} style={inputStyle} />
+            </Field>
+            <Field label="Risk per Trade (%)" desc="한 거래당 감수할 최대 손실 비율">
+              <input type="number" step="0.1" value={config.risk_per_trade} onChange={e => setConfig({ ...config, risk_per_trade: Math.max(0.1, Math.min(100, parseFloat(e.target.value) || 1)) })} style={inputStyle} />
+            </Field>
+            <Field label="Max Leverage" desc="허용 최대 레버리지">
+              <input type="number" step="0.5" value={config.max_leverage} onChange={e => setConfig({ ...config, max_leverage: Math.max(0.5, parseFloat(e.target.value) || 5) })} style={inputStyle} />
+            </Field>
+            <Field label="Stop Loss ATR Multiplier" desc="ATR의 몇 배를 손절폭으로 사용할지">
+              <input type="number" step="0.5" value={config.atr_multiplier} onChange={e => setConfig({ ...config, atr_multiplier: Math.max(0.5, parseFloat(e.target.value) || 2) })} style={inputStyle} />
+            </Field>
+          </div>
+          {config.account_balance > 0 && (
+            <div style={{ marginTop: 12, padding: "10px 14px", background: C.bg1, borderRadius: 8, border: `1px solid ${C.border}` }}>
+              <span style={{ color: C.tx2, fontSize: 12 }}>1 거래당 리스크: </span>
+              <span style={{ color: C.orange, fontSize: 14, fontWeight: 700, fontFamily: "monospace" }}>{fmt$(config.account_balance * config.risk_per_trade / 100)}</span>
+            </div>
+          )}
+        </div>
+      </Section>
+
+      {/* Watchlist */}
+      <Section title="🔬 Signal Watchlist">
+        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
+          <Field label="Coins" desc="Signal 탭에서 분석할 코인 목록입니다">
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+              {config.watchlist.map(coin => (
+                <span key={coin} style={{ background: C.bg3, color: C.tx1, padding: "5px 12px", borderRadius: 16, fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6, border: `1px solid ${C.border}` }}>
+                  {coin}
+                  <span onClick={() => handleRemoveCoin(coin)} style={{ color: C.red, cursor: "pointer", fontSize: 15, lineHeight: 1 }}>×</span>
+                </span>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input value={wlInput} onChange={e => setWlInput(e.target.value)} onKeyDown={e => e.key === "Enter" && handleAddCoin()} placeholder="코인 이름 (예: DOGE)" style={{ ...inputStyle, width: "auto", flex: 1 }} />
+              <button onClick={handleAddCoin} style={{ background: C.blue, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>+ 추가</button>
+            </div>
+          </Field>
+        </div>
+      </Section>
+
+      {/* Gate Checklist */}
+      <Section title="🚦 Gate Checklist">
+        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
+          <Field label="진입 전 체크 항목" desc="Gate 탭에서 사용할 체크리스트 항목을 편집합니다">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {gateItems.map((item, idx) => (
+                <div key={idx} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <span style={{ color: C.tx2, fontSize: 12, width: 24, textAlign: "center" }}>{idx + 1}</span>
+                  <input value={item} onChange={e => handleGateChange(idx, e.target.value)} style={{ ...inputStyle, fontFamily: "'Segoe UI',system-ui,sans-serif" }} />
+                  <button onClick={() => handleGateRemove(idx)} style={{ background: "transparent", border: "none", color: C.red, fontSize: 16, cursor: "pointer", padding: "4px 8px" }}>✕</button>
+                </div>
+              ))}
+            </div>
+            <button onClick={handleGateAdd} style={{ marginTop: 10, background: C.bg3, color: C.tx1, border: `1px dashed ${C.border}`, borderRadius: 8, padding: "8px 16px", fontSize: 12, cursor: "pointer", width: "100%" }}>+ 항목 추가</button>
+          </Field>
+        </div>
+      </Section>
+
+      {/* Score Thresholds */}
+      <Section title="🎯 Gate Score Thresholds">
+        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+            <Field label="GO 기준 (%)" desc="이 점수 이상이면 🟢 GO">
+              <input type="number" value={config.gate_go} onChange={e => setConfig({ ...config, gate_go: parseInt(e.target.value) || 80 })} style={inputStyle} />
+            </Field>
+            <Field label="CAUTION 기준 (%)" desc="이 점수 이상이면 🟡 CAUTION">
+              <input type="number" value={config.gate_caution} onChange={e => setConfig({ ...config, gate_caution: parseInt(e.target.value) || 60 })} style={inputStyle} />
+            </Field>
+          </div>
+          <div style={{ display: "flex", gap: 16, marginTop: 12 }}>
+            <span style={{ color: C.green, fontSize: 12 }}>🟢 GO: {config.gate_go}~100%</span>
+            <span style={{ color: C.orange, fontSize: 12 }}>🟡 CAUTION: {config.gate_caution}~{config.gate_go - 1}%</span>
+            <span style={{ color: C.red, fontSize: 12 }}>🔴 NO TRADE: 0~{config.gate_caution - 1}%</span>
+          </div>
+        </div>
+      </Section>
+
+      {/* Reload button */}
+      {mode !== "demo" && (
+        <button onClick={onReload} style={{ background: `linear-gradient(135deg, ${C.blue}, ${C.cyan})`, color: "#fff", border: "none", borderRadius: 12, padding: "14px 28px", fontSize: 14, fontWeight: 700, cursor: "pointer", width: "100%", marginTop: 8 }}>
+          🔄 설정 적용 후 다시 분석하기
+        </button>
+      )}
+      {mode === "demo" && (
+        <div style={{ color: C.tx2, fontSize: 12, textAlign: "center", marginTop: 12, padding: "10px", background: C.bg2, borderRadius: 8, border: `1px solid ${C.border}` }}>
+          💡 Demo 모드에서는 Lookback, Watchlist 변경이 실제 데이터에 반영되지 않습니다. 나머지 설정(Risk, Gate)은 바로 적용됩니다.
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════
+//  TAB: Gate
+// ═══════════════════════════════
+
+function GateTab({ config }) {
+  const [checks, setChecks] = useState(() => config.gate_checklist.map(() => false));
+  const [setup, setSetup] = useState({ coin: "", dir: "LONG", entry: "", stop: "", target: "" });
+  const [journal, setJournal] = useState({ good: "", bad: "", lesson: "" });
+
+  // Reset checks if checklist length changes
+  useEffect(() => {
+    setChecks(config.gate_checklist.map((_, i) => checks[i] || false));
+  }, [config.gate_checklist.length]);
+
+  const checked = checks.filter(Boolean).length;
+  const total = config.gate_checklist.length;
+  const pct = total > 0 ? (checked / total) * 100 : 0;
+  const verdict = pct >= config.gate_go ? "GO" : pct >= config.gate_caution ? "CAUTION" : "NO TRADE";
+  const verdictColor = verdict === "GO" ? C.green : verdict === "CAUTION" ? C.orange : C.red;
+  const verdictEmoji = verdict === "GO" ? "🟢" : verdict === "CAUTION" ? "🟡" : "🔴";
+
+  // Risk calc
+  const entryPx = parseFloat(setup.entry) || 0;
+  const stopPx = parseFloat(setup.stop) || 0;
+  const targetPx = parseFloat(setup.target) || 0;
+  const stopDist = Math.abs(entryPx - stopPx);
+  const riskAmt = config.account_balance * (config.risk_per_trade / 100);
+  const posSize = stopDist > 0 ? riskAmt / stopDist : 0;
+  const rr = stopDist > 0 && targetPx > 0 ? Math.abs(targetPx - entryPx) / stopDist : 0;
+
+  const taStyle = { background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 14px", color: C.tx0, fontSize: 13, fontFamily: "'Segoe UI',system-ui,sans-serif", width: "100%", resize: "vertical", minHeight: 60, outline: "none" };
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+      {/* Left: Setup + Checklist */}
+      <div>
+        <Section title="📝 Trade Setup">
+          <div style={{ background: C.bg2, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
+              <input value={setup.coin} onChange={e => setSetup({ ...setup, coin: e.target.value })} placeholder="Coin (BTC)" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
+              <select value={setup.dir} onChange={e => setSetup({ ...setup, dir: e.target.value })} style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, outline: "none" }}>
+                <option value="LONG">LONG</option>
+                <option value="SHORT">SHORT</option>
+              </select>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+              <input type="number" value={setup.entry} onChange={e => setSetup({ ...setup, entry: e.target.value })} placeholder="Entry $" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
+              <input type="number" value={setup.stop} onChange={e => setSetup({ ...setup, stop: e.target.value })} placeholder="Stop $" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.red, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
+              <input type="number" value={setup.target} onChange={e => setSetup({ ...setup, target: e.target.value })} placeholder="Target $" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.green, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
+            </div>
+            {entryPx > 0 && stopDist > 0 && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 12, padding: "10px", background: C.bg1, borderRadius: 8 }}>
+                <div><div style={{ color: C.tx2, fontSize: 10 }}>Risk</div><div style={{ color: C.orange, fontSize: 14, fontWeight: 700, fontFamily: "monospace" }}>{fmt$(riskAmt)}</div></div>
+                <div><div style={{ color: C.tx2, fontSize: 10 }}>Size</div><div style={{ color: C.tx0, fontSize: 14, fontWeight: 700, fontFamily: "monospace" }}>{posSize.toFixed(4)}</div></div>
+                <div><div style={{ color: C.tx2, fontSize: 10 }}>R:R</div><div style={{ color: rr >= 2 ? C.green : rr >= 1 ? C.orange : C.red, fontSize: 14, fontWeight: 700, fontFamily: "monospace" }}>1:{rr.toFixed(1)}</div></div>
+              </div>
+            )}
+          </div>
+        </Section>
+
+        <Section title="✅ Checklist">
+          <div style={{ background: C.bg2, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
+            {config.gate_checklist.map((item, idx) => (
+              <label key={idx} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 4px", borderBottom: idx < total - 1 ? `1px solid ${C.bg3}` : "none", cursor: "pointer" }}>
+                <input type="checkbox" checked={checks[idx] || false} onChange={() => { const n = [...checks]; n[idx] = !n[idx]; setChecks(n); }} style={{ width: 18, height: 18, accentColor: C.green }} />
+                <span style={{ color: checks[idx] ? C.green : C.tx1, fontSize: 13, textDecoration: checks[idx] ? "none" : "none" }}>{item}</span>
+              </label>
+            ))}
+          </div>
+        </Section>
+      </div>
+
+      {/* Right: Score + Journal */}
+      <div>
+        <Section title="🎯 Score">
+          <div style={{ background: C.bg2, borderRadius: 12, padding: 24, border: `1px solid ${C.border}`, textAlign: "center" }}>
+            <div style={{ width: 120, height: 120, borderRadius: "50%", border: `4px solid ${verdictColor}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
+              <div style={{ color: verdictColor, fontSize: 28, fontWeight: 800 }}>{checked}/{total}</div>
+              <div style={{ color: C.tx2, fontSize: 12 }}>{Math.round(pct)}%</div>
+            </div>
+            <div style={{ fontSize: 32, fontWeight: 800, color: verdictColor, marginBottom: 8 }}>{verdictEmoji} {verdict}</div>
+            <div style={{ color: C.tx2, fontSize: 12 }}>
+              {verdict === "GO" ? "진입 조건 충족" : verdict === "CAUTION" ? "주의 — 추가 검토 필요" : "진입 금지"}
+            </div>
+          </div>
+        </Section>
+
+        <Section title="📓 Trade Journal">
+          <div style={{ background: C.bg2, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ color: C.green, fontSize: 12, fontWeight: 600, marginBottom: 4 }}>잘된 점</div>
+              <textarea value={journal.good} onChange={e => setJournal({ ...journal, good: e.target.value })} placeholder="이 거래에서 잘한 것..." style={taStyle} />
+            </div>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ color: C.red, fontSize: 12, fontWeight: 600, marginBottom: 4 }}>잘못된 점</div>
+              <textarea value={journal.bad} onChange={e => setJournal({ ...journal, bad: e.target.value })} placeholder="개선할 점..." style={taStyle} />
+            </div>
+            <div>
+              <div style={{ color: C.blue, fontSize: 12, fontWeight: 600, marginBottom: 4 }}>교훈</div>
+              <textarea value={journal.lesson} onChange={e => setJournal({ ...journal, lesson: e.target.value })} placeholder="다음에 기억할 것..." style={taStyle} />
+            </div>
+          </div>
+        </Section>
+      </div>
+    </div>
+  );
 }
 
 function MarketTab({ market }) {
@@ -381,6 +701,29 @@ function MarketTab({ market }) {
 //  MAIN PAGE
 // ═══════════════════════════════
 
+const DEFAULT_CONFIG = {
+  lookback_days: 180,
+  account_balance: 10000,
+  risk_per_trade: 1,
+  max_leverage: 5,
+  atr_multiplier: 2,
+  watchlist: ["BTC", "ETH", "SOL", "HYPE"],
+  gate_checklist: [
+    "시장 구조 확인 (추세/횡보)",
+    "멀티TF 시그널 체크",
+    "지지/저항 레벨 확인",
+    "리스크/리워드 2:1 이상",
+    "펀딩레이트 확인",
+    "뉴스/이벤트 체크",
+    "포지션 사이즈 계산 완료",
+    "손절 가격 설정",
+    "감정 상태 점검",
+    "오버트레이딩 아닌지 확인",
+  ],
+  gate_go: 80,
+  gate_caution: 60,
+};
+
 export default function Home() {
   const [mode, setMode] = useState(null);
   const [trades, setTrades] = useState([]);
@@ -393,6 +736,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
+  const [config, setConfig] = useState(DEFAULT_CONFIG);
 
   const loadDemo = useCallback(() => {
     const d = genDemo();
@@ -400,21 +744,21 @@ export default function Home() {
     setAddr("0xDeMo...DaTa"); setMode("demo"); setTab("dash");
   }, []);
 
-  const loadReal = useCallback(async () => {
-    const a = input.trim();
+  const loadReal = useCallback(async (overrideAddr) => {
+    const a = (overrideAddr || input).trim();
     if (!a.startsWith("0x") || a.length < 10) { setError("올바른 지갑 주소를 입력하세요 (0x...)"); return; }
     setError(""); setLoading(true); setAddr(a);
     try {
       setProgress("심볼 맵 생성 중...");
       const symMap = await buildSymMap();
-      setProgress("거래 내역 수집 중 (최대 180일)...");
-      const fills = await fetchAllFills(a, 180);
+      setProgress(`거래 내역 수집 중 (최대 ${config.lookback_days}일)...`);
+      const fills = await fetchAllFills(a, config.lookback_days);
       if (!fills.length) { setError("거래 내역이 없습니다"); setLoading(false); return; }
       setProgress(`${fills.length}건 → FIFO 매칭 중...`);
       const t = buildTrades(fills, symMap);
       setTrades(t); setKpi(calcKPI(t));
       setProgress("시그널 분석 중...");
-      const sig = await fetchSignal(["BTC","ETH","SOL","HYPE"]);
+      const sig = await fetchSignal(config.watchlist);
       setSignal(sig);
       setProgress("시장 데이터 수집 중...");
       const mkt = await fetchMarket();
@@ -422,7 +766,11 @@ export default function Home() {
       setMode("live"); setTab("dash");
     } catch (e) { setError("Error: " + e.message); }
     setLoading(false); setProgress("");
-  }, [input]);
+  }, [input, config]);
+
+  const handleReload = useCallback(() => {
+    if (addr && addr !== "0xDeMo...DaTa") loadReal(addr);
+  }, [addr, loadReal]);
 
   const reset = () => { setMode(null); setTrades([]); setKpi(null); setSignal({}); setMarket(null); setAddr(""); setInput(""); setError(""); };
 
@@ -495,6 +843,8 @@ export default function Home() {
     { id: "analytics", label: "Analytics", icon: "📈" },
     { id: "signal", label: "Signal", icon: "🔬" },
     { id: "market", label: "Market", icon: "🌍" },
+    { id: "gate", label: "Gate", icon: "🚦" },
+    { id: "config", label: "Config", icon: "⚙️" },
   ];
 
   return (
@@ -514,8 +864,10 @@ export default function Home() {
         {tab === "dash" && <DashTab trades={trades} kpi={kpi} />}
         {tab === "trades" && <TradesTab trades={trades} />}
         {tab === "analytics" && <AnalyticsTab trades={trades} kpi={kpi} />}
-        {tab === "signal" && <SignalTab data={signal} />}
+        {tab === "signal" && <SignalTab data={signal} config={config} />}
         {tab === "market" && <MarketTab market={market} />}
+        {tab === "gate" && <GateTab config={config} />}
+        {tab === "config" && <ConfigTab config={config} setConfig={setConfig} onReload={handleReload} mode={mode} />}
       </main>
     </div>
   );
