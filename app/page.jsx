@@ -315,8 +315,41 @@ function DashTab({ trades, kpi }) {
 }
 
 function TradesTab({ trades }) {
-  const [p, setP] = useState(0); const pp = 25, tot = Math.ceil(trades.length / pp);
-  const rows = trades.slice(p * pp, (p + 1) * pp).map(t => [
+  const [p, setP] = useState(0);
+  const [coinFilter, setCoinFilter] = useState("ALL");
+  const [dirFilter, setDirFilter] = useState("ALL");
+
+  const coins = useMemo(() => ["ALL", ...Array.from(new Set(trades.map(t => t.coin))).sort()], [trades]);
+
+  const filtered = useMemo(() => {
+    let f = trades;
+    if (coinFilter !== "ALL") f = f.filter(t => t.coin === coinFilter);
+    if (dirFilter !== "ALL") f = f.filter(t => t.dir === dirFilter);
+    return f;
+  }, [trades, coinFilter, dirFilter]);
+
+  const pp = 25, tot = Math.ceil(filtered.length / pp);
+  const safeP = Math.min(p, Math.max(0, tot - 1));
+
+  const filteredKpi = useMemo(() => {
+    if (!filtered.length) return null;
+    const w = filtered.filter(t => t.net > 0);
+    return { count: filtered.length, pnl: filtered.reduce((s, t) => s + t.net, 0), wr: (w.length / filtered.length * 100) };
+  }, [filtered]);
+
+  // Reset page when filter changes
+  useEffect(() => { setP(0); }, [coinFilter, dirFilter]);
+
+  const exportCSV = () => {
+    const header = "Coin,Direction,Entry Date,Entry Price,Exit Date,Exit Price,Gross,Fees,Net P&L,Return %,Hold (min)\n";
+    const rows = filtered.map(t => `${t.coin},${t.dir},${new Date(t.et).toISOString()},${t.ep},${new Date(t.xt).toISOString()},${t.xp},${t.gross.toFixed(2)},${t.fees.toFixed(2)},${t.net.toFixed(2)},${t.pct.toFixed(2)},${Math.round(t.hold)}`).join("\n");
+    const blob = new Blob([header + rows], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = `trader_bi_trades_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const rows = filtered.slice(safeP * pp, (safeP + 1) * pp).map(t => [
     t.coin,
     { v: t.dir, style: { color: t.dir === "LONG" ? C.green : C.red, fontWeight: 700 } },
     new Date(t.et).toLocaleDateString(),
@@ -327,13 +360,36 @@ function TradesTab({ trades }) {
     { v: fmtPct(t.pct), style: { color: t.pct >= 0 ? C.green : C.red } },
     fmtDur(t.hold),
   ]);
+
+  const selStyle = { background: C.bg2, color: C.tx1, border: `1px solid ${C.border}`, borderRadius: 6, padding: "5px 10px", fontSize: 12, outline: "none", cursor: "pointer" };
+
   return (
     <div>
+      {/* Toolbar */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 12 }}>
+        <select value={coinFilter} onChange={e => setCoinFilter(e.target.value)} style={selStyle}>
+          {coins.map(c => <option key={c} value={c}>{c === "ALL" ? "🪙 All Coins" : c}</option>)}
+        </select>
+        <select value={dirFilter} onChange={e => setDirFilter(e.target.value)} style={selStyle}>
+          <option value="ALL">↕️ All</option>
+          <option value="LONG">🟢 Long</option>
+          <option value="SHORT">🔴 Short</option>
+        </select>
+        {filteredKpi && (
+          <div style={{ display: "flex", gap: 12, marginLeft: "auto", fontSize: 12 }}>
+            <span style={{ color: C.tx2 }}>{filteredKpi.count} trades</span>
+            <span style={{ color: filteredKpi.pnl >= 0 ? C.green : C.red, fontWeight: 600, fontFamily: "monospace" }}>{fmt$(filteredKpi.pnl)}</span>
+            <span style={{ color: filteredKpi.wr >= 50 ? C.green : C.red }}>{fmtPct(filteredKpi.wr)} WR</span>
+          </div>
+        )}
+        <button onClick={exportCSV} style={{ background: C.bg3, color: C.tx1, border: `1px solid ${C.border}`, borderRadius: 6, padding: "5px 12px", fontSize: 11, cursor: "pointer", marginLeft: filteredKpi ? 0 : "auto" }}>📥 CSV</button>
+      </div>
+
       <DataTable headers={["Coin", "Dir", "Entry", "Entry Px", "Exit", "Exit Px", "Net P&L", "Return", "Hold"]} rows={rows} />
       <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 12 }}>
-        <button onClick={() => setP(Math.max(0, p - 1))} disabled={p === 0} style={{ background: C.bg3, color: C.tx1, border: "none", borderRadius: 6, padding: "6px 14px", cursor: "pointer", opacity: p === 0 ? .3 : 1, fontSize: 12 }}>← Prev</button>
-        <span style={{ color: C.tx2, fontSize: 12 }}>{p + 1}/{tot}</span>
-        <button onClick={() => setP(Math.min(tot - 1, p + 1))} disabled={p >= tot - 1} style={{ background: C.bg3, color: C.tx1, border: "none", borderRadius: 6, padding: "6px 14px", cursor: "pointer", opacity: p >= tot - 1 ? .3 : 1, fontSize: 12 }}>Next →</button>
+        <button onClick={() => setP(Math.max(0, safeP - 1))} disabled={safeP === 0} style={{ background: C.bg3, color: C.tx1, border: "none", borderRadius: 6, padding: "6px 14px", cursor: "pointer", opacity: safeP === 0 ? .3 : 1, fontSize: 12 }}>← Prev</button>
+        <span style={{ color: C.tx2, fontSize: 12 }}>{safeP + 1}/{Math.max(1, tot)}</span>
+        <button onClick={() => setP(Math.min(tot - 1, safeP + 1))} disabled={safeP >= tot - 1} style={{ background: C.bg3, color: C.tx1, border: "none", borderRadius: 6, padding: "6px 14px", cursor: "pointer", opacity: safeP >= tot - 1 ? .3 : 1, fontSize: 12 }}>Next →</button>
       </div>
     </div>
   );
@@ -429,44 +485,97 @@ function SignalTab({ data, config }) {
 //  TAB: Config
 // ═══════════════════════════════
 
-function ConfigTab({ config, setConfig, onReload, mode }) {
-  const [wlInput, setWlInput] = useState("");
+// ═══════════════════════════════
+//  TAB: Config — shared components
+// ═══════════════════════════════
 
-  const Field = ({ label, desc, children }) => (
+const cfgInputStyle = { background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 14px", color: C.tx0, fontSize: 14, fontFamily: "monospace", width: "100%", transition: "border .2s", outline: "none" };
+
+function Field({ label, desc, children }) {
+  return (
     <div style={{ marginBottom: 16 }}>
       <label style={{ color: C.tx1, fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>{label}</label>
       {desc && <div style={{ color: C.tx2, fontSize: 11, marginBottom: 6 }}>{desc}</div>}
       {children}
     </div>
   );
+}
 
-  const inputStyle = { background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 14px", color: C.tx0, fontSize: 14, fontFamily: "monospace", width: "100%", transition: "border .2s", outline: "none" };
+// Manages its own local state so typing never loses focus or characters
+function LocalInput({ value, onChange, style, ...props }) {
+  const [local, setLocal] = useState(value);
+  // Sync from parent when value changes externally
+  useEffect(() => { setLocal(value); }, [value]);
+  return (
+    <input
+      {...props}
+      value={local}
+      onChange={e => { setLocal(e.target.value); onChange(e.target.value); }}
+      style={style}
+    />
+  );
+}
+
+// Same for number inputs — allows intermediate empty/partial values
+function NumInput({ value, onChange, min, max, step, style, ...props }) {
+  const [local, setLocal] = useState(String(value));
+  useEffect(() => { setLocal(String(value)); }, [value]);
+  const handleChange = (e) => {
+    const raw = e.target.value;
+    setLocal(raw);
+    const num = parseFloat(raw);
+    if (!isNaN(num)) {
+      let v = num;
+      if (min !== undefined) v = Math.max(min, v);
+      if (max !== undefined) v = Math.min(max, v);
+      onChange(v);
+    }
+  };
+  const handleBlur = () => {
+    const num = parseFloat(local);
+    if (isNaN(num)) { setLocal(String(value)); }
+    else {
+      let v = num;
+      if (min !== undefined) v = Math.max(min, v);
+      if (max !== undefined) v = Math.min(max, v);
+      setLocal(String(v));
+      onChange(v);
+    }
+  };
+  return <input {...props} type="number" step={step} value={local} onChange={handleChange} onBlur={handleBlur} style={style} />;
+}
+
+function ConfigTab({ config, setConfig, onReload, mode, showToast }) {
+  const [wlInput, setWlInput] = useState("");
 
   const handleAddCoin = () => {
     const coin = wlInput.trim().toUpperCase();
-    if (coin && !config.watchlist.includes(coin)) {
-      setConfig({ ...config, watchlist: [...config.watchlist, coin] });
+    if (coin) {
+      setConfig(prev => prev.watchlist.includes(coin) ? prev : { ...prev, watchlist: [...prev.watchlist, coin] });
       setWlInput("");
     }
   };
 
   const handleRemoveCoin = (coin) => {
-    setConfig({ ...config, watchlist: config.watchlist.filter(c => c !== coin) });
+    setConfig(prev => ({ ...prev, watchlist: prev.watchlist.filter(c => c !== coin) }));
+  };
+
+  const handleGateChange = useCallback((idx, val) => {
+    setConfig(prev => {
+      const next = [...(prev.gate_checklist || [])];
+      next[idx] = val;
+      return { ...prev, gate_checklist: next };
+    });
+  }, [setConfig]);
+
+  const handleGateAdd = () => {
+    setConfig(prev => ({ ...prev, gate_checklist: [...(prev.gate_checklist || []), "새 항목"] }));
+  };
+  const handleGateRemove = (idx) => {
+    setConfig(prev => ({ ...prev, gate_checklist: (prev.gate_checklist || []).filter((_, i) => i !== idx) }));
   };
 
   const gateItems = config.gate_checklist || [];
-
-  const handleGateChange = (idx, val) => {
-    const next = [...gateItems];
-    next[idx] = val;
-    setConfig({ ...config, gate_checklist: next });
-  };
-  const handleGateAdd = () => {
-    setConfig({ ...config, gate_checklist: [...gateItems, "New Item"] });
-  };
-  const handleGateRemove = (idx) => {
-    setConfig({ ...config, gate_checklist: gateItems.filter((_, i) => i !== idx) });
-  };
 
   return (
     <div className="config-wrap">
@@ -474,7 +583,7 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
       <Section title="⚙️ Data Settings">
         <div className="config-box">
           <Field label="Lookback Days" desc="거래 내역을 몇 일 전까지 가져올지 설정합니다">
-            <input type="number" value={config.lookback_days} onChange={e => setConfig({ ...config, lookback_days: Math.max(1, parseInt(e.target.value) || 30) })} style={inputStyle} />
+            <NumInput value={config.lookback_days} min={1} onChange={v => setConfig(prev => ({ ...prev, lookback_days: Math.round(v) }))} style={cfgInputStyle} />
           </Field>
         </div>
       </Section>
@@ -484,16 +593,16 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
         <div className="config-box">
           <div className="grid-2col">
             <Field label="Account Balance ($)" desc="포지션 사이징 계산에 사용됩니다">
-              <input type="number" value={config.account_balance} onChange={e => setConfig({ ...config, account_balance: Math.max(0, parseFloat(e.target.value) || 0) })} style={inputStyle} />
+              <NumInput value={config.account_balance} min={0} onChange={v => setConfig(prev => ({ ...prev, account_balance: v }))} style={cfgInputStyle} />
             </Field>
             <Field label="Risk per Trade (%)" desc="한 거래당 감수할 최대 손실 비율">
-              <input type="number" step="0.1" value={config.risk_per_trade} onChange={e => setConfig({ ...config, risk_per_trade: Math.max(0.1, Math.min(100, parseFloat(e.target.value) || 1)) })} style={inputStyle} />
+              <NumInput value={config.risk_per_trade} min={0.1} max={100} step={0.1} onChange={v => setConfig(prev => ({ ...prev, risk_per_trade: v }))} style={cfgInputStyle} />
             </Field>
             <Field label="Max Leverage" desc="허용 최대 레버리지">
-              <input type="number" step="0.5" value={config.max_leverage} onChange={e => setConfig({ ...config, max_leverage: Math.max(0.5, parseFloat(e.target.value) || 5) })} style={inputStyle} />
+              <NumInput value={config.max_leverage} min={0.5} step={0.5} onChange={v => setConfig(prev => ({ ...prev, max_leverage: v }))} style={cfgInputStyle} />
             </Field>
             <Field label="Stop Loss ATR Multiplier" desc="ATR의 몇 배를 손절폭으로 사용할지">
-              <input type="number" step="0.5" value={config.atr_multiplier} onChange={e => setConfig({ ...config, atr_multiplier: Math.max(0.5, parseFloat(e.target.value) || 2) })} style={inputStyle} />
+              <NumInput value={config.atr_multiplier} min={0.5} step={0.5} onChange={v => setConfig(prev => ({ ...prev, atr_multiplier: v }))} style={cfgInputStyle} />
             </Field>
           </div>
           {config.account_balance > 0 && (
@@ -518,7 +627,7 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
               ))}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
-              <input value={wlInput} onChange={e => setWlInput(e.target.value)} onKeyDown={e => e.key === "Enter" && handleAddCoin()} placeholder="코인 이름 (예: DOGE)" style={{ ...inputStyle, width: "auto", flex: 1 }} />
+              <input value={wlInput} onChange={e => setWlInput(e.target.value)} onKeyDown={e => e.key === "Enter" && handleAddCoin()} placeholder="코인 이름 (예: DOGE)" style={{ ...cfgInputStyle, width: "auto", flex: 1 }} />
               <button onClick={handleAddCoin} style={{ background: C.blue, color: "#fff", border: "none", borderRadius: 8, padding: "10px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>+ 추가</button>
             </div>
           </Field>
@@ -532,9 +641,9 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {gateItems.map((item, idx) => (
                 <div key={idx} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <span style={{ color: C.tx2, fontSize: 12, width: 24, textAlign: "center" }}>{idx + 1}</span>
-                  <input value={item} onChange={e => handleGateChange(idx, e.target.value)} style={{ ...inputStyle, fontFamily: "'Segoe UI',system-ui,sans-serif" }} />
-                  <button onClick={() => handleGateRemove(idx)} style={{ background: "transparent", border: "none", color: C.red, fontSize: 16, cursor: "pointer", padding: "4px 8px" }}>✕</button>
+                  <span style={{ color: C.tx2, fontSize: 12, width: 24, textAlign: "center", flexShrink: 0 }}>{idx + 1}</span>
+                  <LocalInput value={item} onChange={val => handleGateChange(idx, val)} style={{ ...cfgInputStyle, fontFamily: "'Segoe UI',system-ui,sans-serif" }} />
+                  <button onClick={() => handleGateRemove(idx)} style={{ background: "transparent", border: "none", color: C.red, fontSize: 16, cursor: "pointer", padding: "4px 8px", flexShrink: 0 }}>✕</button>
                 </div>
               ))}
             </div>
@@ -548,13 +657,13 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
         <div className="config-box">
           <div className="grid-2col">
             <Field label="GO 기준 (%)" desc="이 점수 이상이면 🟢 GO">
-              <input type="number" value={config.gate_go} onChange={e => setConfig({ ...config, gate_go: parseInt(e.target.value) || 80 })} style={inputStyle} />
+              <NumInput value={config.gate_go} min={1} max={100} onChange={v => setConfig(prev => ({ ...prev, gate_go: Math.round(v) }))} style={cfgInputStyle} />
             </Field>
             <Field label="CAUTION 기준 (%)" desc="이 점수 이상이면 🟡 CAUTION">
-              <input type="number" value={config.gate_caution} onChange={e => setConfig({ ...config, gate_caution: parseInt(e.target.value) || 60 })} style={inputStyle} />
+              <NumInput value={config.gate_caution} min={1} max={100} onChange={v => setConfig(prev => ({ ...prev, gate_caution: Math.round(v) }))} style={cfgInputStyle} />
             </Field>
           </div>
-          <div style={{ display: "flex", gap: 16, marginTop: 12 }}>
+          <div style={{ display: "flex", gap: 16, marginTop: 12, flexWrap: "wrap" }}>
             <span style={{ color: C.green, fontSize: 12 }}>🟢 GO: {config.gate_go}~100%</span>
             <span style={{ color: C.orange, fontSize: 12 }}>🟡 CAUTION: {config.gate_caution}~{config.gate_go - 1}%</span>
             <span style={{ color: C.red, fontSize: 12 }}>🔴 NO TRADE: 0~{config.gate_caution - 1}%</span>
@@ -573,6 +682,12 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
           💡 Demo 모드에서는 Lookback, Watchlist 변경이 실제 데이터에 반영되지 않습니다. 나머지 설정(Risk, Gate)은 바로 적용됩니다.
         </div>
       )}
+
+      {/* Auto-save notice + Reset */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, padding: "10px 14px", background: C.bg2, borderRadius: 8, border: `1px solid ${C.border}` }}>
+        <span style={{ color: C.tx2, fontSize: 12 }}>💾 설정은 자동 저장됩니다</span>
+        <button onClick={() => { setConfig(DEFAULT_CONFIG); try { localStorage.removeItem("traderbi_config"); } catch(e){} if (showToast) showToast("설정이 초기화되었습니다"); }} style={{ background: C.bg3, color: C.red, border: `1px solid ${C.border}`, borderRadius: 6, padding: "5px 12px", fontSize: 11, cursor: "pointer" }}>↩ 초기화</button>
+      </div>
     </div>
   );
 }
@@ -736,7 +851,49 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
   const [config, setConfig] = useState(DEFAULT_CONFIG);
+
+  // ── Load config from localStorage on mount ──
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("traderbi_config");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setConfig(prev => ({ ...prev, ...parsed }));
+      }
+    } catch (e) {}
+  }, []);
+
+  // ── Save config to localStorage on change ──
+  const updateConfig = useCallback((nextOrFn) => {
+    setConfig(prev => {
+      const next = typeof nextOrFn === "function" ? nextOrFn(prev) : nextOrFn;
+      try { localStorage.setItem("traderbi_config", JSON.stringify(next)); } catch (e) {}
+      return next;
+    });
+  }, []);
+
+  // ── Toast helper ──
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 2500);
+  }, []);
+
+  // ── URL param auto-load: ?addr=0x... ──
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const urlAddr = params.get("addr");
+    if (urlAddr && urlAddr.startsWith("0x") && urlAddr.length > 10) {
+      setInput(urlAddr);
+      // Auto-trigger after a short delay
+      setTimeout(() => {
+        setAddr(urlAddr);
+        setInput(urlAddr);
+      }, 100);
+    }
+  }, []);
 
   const loadDemo = useCallback(() => {
     const d = genDemo();
@@ -854,6 +1011,9 @@ export default function Home() {
           <span style={{ fontSize: 18, fontWeight: 800, color: "#fff", cursor: "pointer", flexShrink: 0 }} onClick={reset}>Trader <span style={{ color: C.blue }}>BI</span></span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
             {mode === "demo" && <span style={{ color: C.orange, fontSize: 10, padding: "2px 8px", border: `1px solid ${C.orange}50`, borderRadius: 10, background: `${C.orange}15` }}>DEMO</span>}
+            {mode === "live" && (
+              <button onClick={() => { navigator.clipboard.writeText(window.location.origin + "?addr=" + addr); showToast("🔗 링크가 복사되었습니다"); }} style={{ background: C.bg3, color: C.tx2, border: "none", borderRadius: 6, padding: "3px 8px", fontSize: 11, cursor: "pointer" }} title="공유 링크 복사">🔗</button>
+            )}
             <span style={{ color: C.tx2, fontSize: 11, fontFamily: "monospace" }}>{fmtAddr(addr)}</span>
             <button onClick={reset} style={{ background: C.bg3, color: C.tx2, border: "none", borderRadius: 6, padding: "4px 8px", fontSize: 11, cursor: "pointer" }}>✕</button>
           </div>
@@ -867,8 +1027,19 @@ export default function Home() {
         {tab === "signal" && <SignalTab data={signal} config={config} />}
         {tab === "market" && <MarketTab market={market} />}
         {tab === "gate" && <GateTab config={config} />}
-        {tab === "config" && <ConfigTab config={config} setConfig={setConfig} onReload={handleReload} mode={mode} />}
+        {tab === "config" && <ConfigTab config={config} setConfig={updateConfig} onReload={handleReload} mode={mode} showToast={showToast} />}
       </main>
+      {/* Footer */}
+      <footer style={{ borderTop: `1px solid ${C.border}`, padding: "16px", textAlign: "center", marginTop: 40 }}>
+        <span style={{ color: C.tx2, fontSize: 11 }}>Trader BI v2.0 — Hyperliquid Trading Analytics — </span>
+        <a href="https://github.com/seungho005286-tech/Trader-BI" target="_blank" rel="noopener noreferrer" style={{ color: C.blue, fontSize: 11, textDecoration: "none" }}>GitHub</a>
+      </footer>
+      {/* Toast */}
+      {toast && (
+        <div style={{ position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)", background: C.bg2, color: C.cyan, border: `1px solid ${C.cyan}40`, borderRadius: 10, padding: "10px 24px", fontSize: 13, fontWeight: 600, zIndex: 200, boxShadow: `0 4px 20px ${C.bg0}cc`, animation: "fadeUp .3s ease-out" }}>
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
