@@ -971,7 +971,7 @@ export default function Home() {
             <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && loadReal()} placeholder="0x... wallet address"
               className="landing-input"
               onFocus={e => e.target.style.borderColor = C.blue} onBlur={e => e.target.style.borderColor = C.border} />
-            <button onClick={loadReal} className="landing-btn">⚡ Analyze</button>
+            <button onClick={() => loadReal()} className="landing-btn">⚡ Analyze</button>
           </div>
           {error && <p style={{ color: C.red, marginBottom: 8, fontSize: 13 }}>{error}</p>}
 
