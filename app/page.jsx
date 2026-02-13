@@ -1,21 +1,10 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
-import dynamic from "next/dynamic";
-
-// recharts를 클라이언트에서만 로드 (SSR 에러 방지)
-const AreaChart = dynamic(() => import("recharts").then(m => m.AreaChart), { ssr: false });
-const Area = dynamic(() => import("recharts").then(m => m.Area), { ssr: false });
-const BarChart = dynamic(() => import("recharts").then(m => m.BarChart), { ssr: false });
-const Bar = dynamic(() => import("recharts").then(m => m.Bar), { ssr: false });
-const PieChart = dynamic(() => import("recharts").then(m => m.PieChart), { ssr: false });
-const Pie = dynamic(() => import("recharts").then(m => m.Pie), { ssr: false });
-const Cell = dynamic(() => import("recharts").then(m => m.Cell), { ssr: false });
-const XAxis = dynamic(() => import("recharts").then(m => m.XAxis), { ssr: false });
-const YAxis = dynamic(() => import("recharts").then(m => m.YAxis), { ssr: false });
-const Tooltip = dynamic(() => import("recharts").then(m => m.Tooltip), { ssr: false });
-const CartesianGrid = dynamic(() => import("recharts").then(m => m.CartesianGrid), { ssr: false });
-const ResponsiveContainer = dynamic(() => import("recharts").then(m => m.ResponsiveContainer), { ssr: false });
+import { useState, useCallback, useMemo, useEffect } from "react";
+import {
+  AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer
+} from "recharts";
 
 // ═══════════════════════════════
 //  CONSTANTS & HELPERS
@@ -266,11 +255,16 @@ function DataTable({ headers, rows }) {
   );
 }
 
-const ChartWrap = ({ children, h = 220 }) => (
-  <div style={{ background: C.bg2, borderRadius: 12, padding: "12px 8px 4px", border: `1px solid ${C.border}` }}>
-    <ResponsiveContainer width="100%" height={h}>{children}</ResponsiveContainer>
-  </div>
-);
+const ChartWrap = ({ children, h = 220 }) => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  if (!mounted) return <div style={{ background: C.bg2, borderRadius: 12, border: `1px solid ${C.border}`, height: h, display: "flex", alignItems: "center", justifyContent: "center" }}><span style={{ color: C.tx2, fontSize: 12 }}>Loading chart...</span></div>;
+  return (
+    <div style={{ background: C.bg2, borderRadius: 12, padding: "12px 8px 4px", border: `1px solid ${C.border}` }}>
+      <ResponsiveContainer width="100%" height={h}>{children}</ResponsiveContainer>
+    </div>
+  );
+};
 
 const ttStyle = { contentStyle: { background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, color: C.tx1, fontSize: 12 } };
 
