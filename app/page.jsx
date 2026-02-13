@@ -219,18 +219,18 @@ function genDemo() {
 
 function KPICard({ label, value, color, icon }) {
   return (
-    <div style={{ background: C.bg2, border: `1px solid ${C.border}`, borderRadius: 12, padding: "14px 16px", position: "relative", overflow: "hidden" }}>
+    <div style={{ background: C.bg2, border: `1px solid ${C.border}`, borderRadius: 12, padding: "12px 14px", position: "relative", overflow: "hidden" }}>
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, background: color, borderRadius: "12px 12px 0 0" }} />
-      <div style={{ color: C.tx2, fontSize: 11, fontWeight: 600, letterSpacing: .5, marginBottom: 6, whiteSpace: "nowrap" }}>{icon} {label}</div>
-      <div style={{ color, fontSize: 22, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace" }}>{value}</div>
+      <div className="kpi-label" style={{ color: C.tx2, marginBottom: 5 }}>{icon} {label}</div>
+      <div className="kpi-value" style={{ color }}>{value}</div>
     </div>
   );
 }
 
 function TabBtn({ active, label, icon, onClick }) {
   return (
-    <button onClick={onClick} style={{ background: active ? C.bg2 : "transparent", color: active ? C.blue : C.tx2, border: active ? `1px solid ${C.border}` : "1px solid transparent", borderRadius: 8, padding: "7px 13px", fontSize: 12, fontWeight: 600, cursor: "pointer", transition: "all .15s", display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap" }}>
-      <span style={{ fontSize: 14 }}>{icon}</span><span>{label}</span>
+    <button onClick={onClick} style={{ background: active ? C.bg2 : "transparent", color: active ? C.blue : C.tx2, border: active ? `1px solid ${C.border}` : "1px solid transparent", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer", transition: "all .15s", display: "flex", alignItems: "center", gap: 4, whiteSpace: "nowrap", flexShrink: 0 }}>
+      <span style={{ fontSize: 14 }}>{icon}</span><span className="tab-label">{label}</span>
     </button>
   );
 }
@@ -246,8 +246,8 @@ function Section({ title, children }) {
 
 function DataTable({ headers, rows }) {
   return (
-    <div style={{ overflowX: "auto", borderRadius: 10, border: `1px solid ${C.border}` }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+    <div style={{ overflowX: "auto", borderRadius: 10, border: `1px solid ${C.border}`, WebkitOverflowScrolling: "touch" }}>
+      <table style={{ width: "100%", minWidth: Math.max(480, headers.length * 80), borderCollapse: "collapse", fontSize: 12 }}>
         <thead><tr>{headers.map((h, i) => <th key={i} style={{ background: C.bg3, color: C.blue, padding: "9px 10px", textAlign: "left", fontWeight: 600, whiteSpace: "nowrap", borderBottom: `1px solid ${C.border}`, fontSize: 11 }}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((row, ri) => <tr key={ri} style={{ background: ri % 2 === 0 ? C.bg1 : C.bg2 }}>{row.map((cell, ci) => <td key={ci} style={{ padding: "7px 10px", color: C.tx1, whiteSpace: "nowrap", borderBottom: `1px solid ${C.border}`, ...(typeof cell === "object" && cell?.style ? cell.style : {}) }}>{typeof cell === "object" && cell?.v !== undefined ? cell.v : cell}</td>)}</tr>)}</tbody>
       </table>
@@ -302,11 +302,11 @@ function DashTab({ trades, kpi }) {
 
   return (
     <div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 24 }}>{cards.map((c, i) => <KPICard key={i} label={c.l} value={c.v} color={c.c} icon={c.i} />)}</div>
+      <div className="grid-kpi" style={{ marginBottom: 24 }}>{cards.map((c, i) => <KPICard key={i} label={c.l} value={c.v} color={c.c} icon={c.i} />)}</div>
       <Section title="Equity Curve">
         <ChartWrap h={280}><AreaChart data={eq}><defs><linearGradient id="eq" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={C.cyan} stopOpacity={.25} /><stop offset="95%" stopColor={C.cyan} stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 3" stroke={C.bg3} /><XAxis dataKey="i" tick={{ fill: C.tx2, fontSize: 10 }} axisLine={{ stroke: C.border }} /><YAxis tick={{ fill: C.tx2, fontSize: 10 }} axisLine={{ stroke: C.border }} tickFormatter={v => "$" + v} /><Tooltip {...ttStyle} formatter={v => [fmt$(v), "Cumulative"]} labelFormatter={l => `Trade #${l}`} /><Area type="monotone" dataKey="cum" stroke={C.cyan} fill="url(#eq)" strokeWidth={2} /></AreaChart></ChartWrap>
       </Section>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <div className="grid-2col">
         <Section title="🏆 Top Winners"><Rank list={tw} color={C.green} /></Section>
         <Section title="💀 Top Losers"><Rank list={tl} color={C.red} /></Section>
       </div>
@@ -348,8 +348,8 @@ function AnalyticsTab({ trades, kpi }) {
 
   return (
     <div>
-      <Section title="Quant Metrics"><div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>{q.map((x, i) => <div key={i} style={{ background: C.bg2, borderRadius: 10, padding: "10px 12px", border: `1px solid ${C.border}` }}><div style={{ color: C.tx2, fontSize: 10, marginBottom: 3 }}>{x.l}</div><div style={{ color: x.g ? C.green : C.red, fontSize: 18, fontWeight: 700, fontFamily: "monospace" }}>{x.v}</div></div>)}</div></Section>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <Section title="Quant Metrics"><div className="grid-quant">{q.map((x, i) => <div key={i} style={{ background: C.bg2, borderRadius: 10, padding: "10px 12px", border: `1px solid ${C.border}` }}><div style={{ color: C.tx2, fontSize: 10, marginBottom: 3 }}>{x.l}</div><div style={{ color: x.g ? C.green : C.red, fontSize: 18, fontWeight: 700, fontFamily: "monospace" }}>{x.v}</div></div>)}</div></Section>
+      <div className="grid-2col">
         <Section title="P&L by Coin"><ChartWrap h={Math.max(180, byCoin.slice(0, 10).length * 24 + 30)}><BarChart data={byCoin.slice(0, 10)} layout="vertical"><CartesianGrid strokeDasharray="3 3" stroke={C.bg3} /><XAxis type="number" tick={{ fill: C.tx2, fontSize: 9 }} tickFormatter={v => "$" + v} /><YAxis type="category" dataKey="coin" tick={{ fill: C.tx1, fontSize: 10 }} width={45} /><Tooltip {...ttStyle} formatter={v => fmt$(v)} /><Bar dataKey="pnl" radius={[0, 4, 4, 0]}>{byCoin.slice(0, 10).map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? C.green : C.red} />)}</Bar></BarChart></ChartWrap></Section>
         <Section title="Long vs Short"><ChartWrap h={220}><PieChart><Pie data={dir} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={4}><Cell fill={C.green} /><Cell fill={C.red} /></Pie><Tooltip {...ttStyle} /></PieChart></ChartWrap><div style={{ display: "flex", justifyContent: "center", gap: 20, marginTop: 8 }}>{dir.map((d, i) => <span key={i} style={{ color: i === 0 ? C.green : C.red, fontSize: 12, fontWeight: 600 }}>● {d.name}: {d.value} ({fmt$(d.pnl)})</span>)}</div></Section>
         <Section title="Hourly P&L"><ChartWrap h={190}><BarChart data={byHour}><CartesianGrid strokeDasharray="3 3" stroke={C.bg3} /><XAxis dataKey="hour" tick={{ fill: C.tx2, fontSize: 9 }} /><YAxis tick={{ fill: C.tx2, fontSize: 9 }} tickFormatter={v => "$" + v} /><Tooltip {...ttStyle} formatter={v => fmt$(v)} /><Bar dataKey="pnl" radius={[3, 3, 0, 0]}>{byHour.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? C.cyan : C.red} />)}</Bar></BarChart></ChartWrap></Section>
@@ -397,9 +397,9 @@ function SignalTab({ data, config }) {
                 ])} />
             </Section>
             {ps && (
-              <div style={{ background: C.bg2, borderRadius: 12, padding: "16px 20px", border: `1px solid ${C.cyan}40`, marginBottom: 24, marginTop: -12 }}>
+              <div className="config-box" style={{ borderColor: `${C.cyan}40`, marginBottom: 24, marginTop: -12 }}>
                 <div style={{ color: C.cyan, fontSize: 13, fontWeight: 700, marginBottom: 12 }}>📐 Position Sizing — {coin}</div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 12 }}>
+                <div className="grid-possize">
                   {[
                     ["Account", fmt$(config.account_balance), C.tx1],
                     ["Risk", `${config.risk_per_trade}% = ${fmt$(ps.riskAmt)}`, C.orange],
@@ -469,10 +469,10 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
   };
 
   return (
-    <div style={{ maxWidth: 700 }}>
+    <div className="config-wrap">
       {/* Data Settings */}
       <Section title="⚙️ Data Settings">
-        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
+        <div className="config-box">
           <Field label="Lookback Days" desc="거래 내역을 몇 일 전까지 가져올지 설정합니다">
             <input type="number" value={config.lookback_days} onChange={e => setConfig({ ...config, lookback_days: Math.max(1, parseInt(e.target.value) || 30) })} style={inputStyle} />
           </Field>
@@ -481,8 +481,8 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
 
       {/* Risk Settings */}
       <Section title="💰 Risk Management">
-        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div className="config-box">
+          <div className="grid-2col">
             <Field label="Account Balance ($)" desc="포지션 사이징 계산에 사용됩니다">
               <input type="number" value={config.account_balance} onChange={e => setConfig({ ...config, account_balance: Math.max(0, parseFloat(e.target.value) || 0) })} style={inputStyle} />
             </Field>
@@ -507,7 +507,7 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
 
       {/* Watchlist */}
       <Section title="🔬 Signal Watchlist">
-        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
+        <div className="config-box">
           <Field label="Coins" desc="Signal 탭에서 분석할 코인 목록입니다">
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
               {config.watchlist.map(coin => (
@@ -527,7 +527,7 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
 
       {/* Gate Checklist */}
       <Section title="🚦 Gate Checklist">
-        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
+        <div className="config-box">
           <Field label="진입 전 체크 항목" desc="Gate 탭에서 사용할 체크리스트 항목을 편집합니다">
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {gateItems.map((item, idx) => (
@@ -545,8 +545,8 @@ function ConfigTab({ config, setConfig, onReload, mode }) {
 
       {/* Score Thresholds */}
       <Section title="🎯 Gate Score Thresholds">
-        <div style={{ background: C.bg2, borderRadius: 12, padding: 20, border: `1px solid ${C.border}` }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div className="config-box">
+          <div className="grid-2col">
             <Field label="GO 기준 (%)" desc="이 점수 이상이면 🟢 GO">
               <input type="number" value={config.gate_go} onChange={e => setConfig({ ...config, gate_go: parseInt(e.target.value) || 80 })} style={inputStyle} />
             </Field>
@@ -610,25 +610,25 @@ function GateTab({ config }) {
   const taStyle = { background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 14px", color: C.tx0, fontSize: 13, fontFamily: "'Segoe UI',system-ui,sans-serif", width: "100%", resize: "vertical", minHeight: 60, outline: "none" };
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+    <div className="grid-gate">
       {/* Left: Setup + Checklist */}
       <div>
         <Section title="📝 Trade Setup">
-          <div style={{ background: C.bg2, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
-              <input value={setup.coin} onChange={e => setSetup({ ...setup, coin: e.target.value })} placeholder="Coin (BTC)" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
-              <select value={setup.dir} onChange={e => setSetup({ ...setup, dir: e.target.value })} style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, outline: "none" }}>
+          <div className="config-box" style={{ padding: 16 }}>
+            <div className="grid-2col" style={{ marginBottom: 10, gap: 10 }}>
+              <input value={setup.coin} onChange={e => setSetup({ ...setup, coin: e.target.value })} placeholder="Coin (BTC)" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, fontFamily: "monospace", outline: "none", width: "100%" }} />
+              <select value={setup.dir} onChange={e => setSetup({ ...setup, dir: e.target.value })} style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, outline: "none", width: "100%" }}>
                 <option value="LONG">LONG</option>
                 <option value="SHORT">SHORT</option>
               </select>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
-              <input type="number" value={setup.entry} onChange={e => setSetup({ ...setup, entry: e.target.value })} placeholder="Entry $" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
-              <input type="number" value={setup.stop} onChange={e => setSetup({ ...setup, stop: e.target.value })} placeholder="Stop $" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.red, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
-              <input type="number" value={setup.target} onChange={e => setSetup({ ...setup, target: e.target.value })} placeholder="Target $" style={{ background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.green, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
+            <div className="grid-risk-calc">
+              <input type="number" value={setup.entry} onChange={e => setSetup({ ...setup, entry: e.target.value })} placeholder="Entry $" style={{ width: "100%", background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.tx0, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
+              <input type="number" value={setup.stop} onChange={e => setSetup({ ...setup, stop: e.target.value })} placeholder="Stop $" style={{ width: "100%", background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.red, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
+              <input type="number" value={setup.target} onChange={e => setSetup({ ...setup, target: e.target.value })} placeholder="Target $" style={{ width: "100%", background: C.bg1, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px", color: C.green, fontSize: 13, fontFamily: "monospace", outline: "none" }} />
             </div>
             {entryPx > 0 && stopDist > 0 && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 12, padding: "10px", background: C.bg1, borderRadius: 8 }}>
+              <div className="grid-risk-calc" style={{ marginTop: 12, padding: "10px", background: C.bg1, borderRadius: 8 }}>
                 <div><div style={{ color: C.tx2, fontSize: 10 }}>Risk</div><div style={{ color: C.orange, fontSize: 14, fontWeight: 700, fontFamily: "monospace" }}>{fmt$(riskAmt)}</div></div>
                 <div><div style={{ color: C.tx2, fontSize: 10 }}>Size</div><div style={{ color: C.tx0, fontSize: 14, fontWeight: 700, fontFamily: "monospace" }}>{posSize.toFixed(4)}</div></div>
                 <div><div style={{ color: C.tx2, fontSize: 10 }}>R:R</div><div style={{ color: rr >= 2 ? C.green : rr >= 1 ? C.orange : C.red, fontSize: 14, fontWeight: 700, fontFamily: "monospace" }}>1:{rr.toFixed(1)}</div></div>
@@ -638,7 +638,7 @@ function GateTab({ config }) {
         </Section>
 
         <Section title="✅ Checklist">
-          <div style={{ background: C.bg2, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
+          <div className="config-box" style={{ padding: 16 }}>
             {config.gate_checklist.map((item, idx) => (
               <label key={idx} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 4px", borderBottom: idx < total - 1 ? `1px solid ${C.bg3}` : "none", cursor: "pointer" }}>
                 <input type="checkbox" checked={checks[idx] || false} onChange={() => { const n = [...checks]; n[idx] = !n[idx]; setChecks(n); }} style={{ width: 18, height: 18, accentColor: C.green }} />
@@ -652,7 +652,7 @@ function GateTab({ config }) {
       {/* Right: Score + Journal */}
       <div>
         <Section title="🎯 Score">
-          <div style={{ background: C.bg2, borderRadius: 12, padding: 24, border: `1px solid ${C.border}`, textAlign: "center" }}>
+          <div className="config-box" style={{ padding: 24, textAlign: "center" }}>
             <div style={{ width: 120, height: 120, borderRadius: "50%", border: `4px solid ${verdictColor}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
               <div style={{ color: verdictColor, fontSize: 28, fontWeight: 800 }}>{checked}/{total}</div>
               <div style={{ color: C.tx2, fontSize: 12 }}>{Math.round(pct)}%</div>
@@ -665,7 +665,7 @@ function GateTab({ config }) {
         </Section>
 
         <Section title="📓 Trade Journal">
-          <div style={{ background: C.bg2, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
+          <div className="config-box" style={{ padding: 16 }}>
             <div style={{ marginBottom: 12 }}>
               <div style={{ color: C.green, fontSize: 12, fontWeight: 600, marginBottom: 4 }}>잘된 점</div>
               <textarea value={journal.good} onChange={e => setJournal({ ...journal, good: e.target.value })} placeholder="이 거래에서 잘한 것..." style={taStyle} />
@@ -793,28 +793,28 @@ export default function Home() {
         <div style={{ position: "fixed", width: 600, height: 600, borderRadius: "50%", background: `radial-gradient(circle, ${C.blue}18, transparent 70%)`, top: -150, left: -150, pointerEvents: "none", animation: "pulse 4s ease-in-out infinite" }} />
         <div style={{ position: "fixed", width: 500, height: 500, borderRadius: "50%", background: `radial-gradient(circle, ${C.purple}14, transparent 70%)`, bottom: -100, right: -100, pointerEvents: "none", animation: "pulse 5s ease-in-out infinite" }} />
 
-        <div style={{ position: "fixed", top: 60, left: 40, animation: "float1 5s ease-in-out infinite", pointerEvents: "none", opacity: .55 }}>
+        <div className="float-card" style={{ position: "fixed", top: 60, left: 40, animation: "float1 5s ease-in-out infinite", opacity: .55 }}>
           <div style={{ background: C.bg2 + "cc", border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 16px" }}><div style={{ color: C.tx2, fontSize: 10 }}>NET P&L</div><div style={{ color: C.green, fontSize: 20, fontWeight: 700, fontFamily: "monospace" }}>+$4,827</div></div>
         </div>
-        <div style={{ position: "fixed", top: 80, right: 50, animation: "float2 6s ease-in-out infinite", pointerEvents: "none", opacity: .55 }}>
+        <div className="float-card" style={{ position: "fixed", top: 80, right: 50, animation: "float2 6s ease-in-out infinite", opacity: .55 }}>
           <div style={{ background: C.bg2 + "cc", border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 16px" }}><div style={{ color: C.tx2, fontSize: 10 }}>SHARPE</div><div style={{ color: C.blue, fontSize: 20, fontWeight: 700, fontFamily: "monospace" }}>1.42</div></div>
         </div>
-        <div style={{ position: "fixed", bottom: 120, left: 60, animation: "float2 7s ease-in-out infinite", pointerEvents: "none", opacity: .45 }}>
+        <div className="float-card" style={{ position: "fixed", bottom: 120, left: 60, animation: "float2 7s ease-in-out infinite", opacity: .45 }}>
           <div style={{ background: C.bg2 + "cc", border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 16px" }}><div style={{ color: C.tx2, fontSize: 10 }}>WIN RATE</div><div style={{ color: C.cyan, fontSize: 18, fontWeight: 700 }}>58.3%</div></div>
         </div>
-        <div style={{ position: "fixed", bottom: 100, right: 70, animation: "float1 5.5s ease-in-out infinite", pointerEvents: "none", opacity: .45 }}>
+        <div className="float-card" style={{ position: "fixed", bottom: 100, right: 70, animation: "float1 5.5s ease-in-out infinite", opacity: .45 }}>
           <div style={{ background: C.bg2 + "cc", border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 16px" }}><div style={{ color: C.tx2, fontSize: 10 }}>GATE</div><div style={{ color: C.green, fontSize: 18, fontWeight: 700 }}>9/10 GO</div></div>
         </div>
 
-        <div style={{ position: "relative", zIndex: 1, textAlign: "center", maxWidth: 520, animation: "fadeUp .6s ease-out" }}>
-          <div style={{ fontSize: 52, fontWeight: 800, color: "#fff", marginBottom: 6, letterSpacing: "-2px" }}>Trader <span style={{ background: `linear-gradient(135deg, ${C.blue}, ${C.cyan})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>BI</span></div>
-          <p style={{ color: C.tx2, fontSize: 15, marginBottom: 36, lineHeight: 1.7 }}>Hyperliquid 트레이딩 복기와 분석 도구<br /><span style={{ color: C.tx1 }}>지갑 주소만 입력하면 끝</span></p>
+        <div style={{ position: "relative", zIndex: 1, textAlign: "center", maxWidth: 520, width: "100%", padding: "0 16px", animation: "fadeUp .6s ease-out" }}>
+          <div className="landing-title" style={{ color: "#fff", marginBottom: 6 }}>Trader <span style={{ background: `linear-gradient(135deg, ${C.blue}, ${C.cyan})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>BI</span></div>
+          <p className="landing-desc" style={{ color: C.tx2, marginBottom: 32, lineHeight: 1.7 }}>Hyperliquid 트레이딩 복기와 분석 도구<br /><span style={{ color: C.tx1 }}>지갑 주소만 입력하면 끝</span></p>
 
-          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+          <div className="landing-input-row" style={{ marginBottom: 12 }}>
             <input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && loadReal()} placeholder="0x... wallet address"
-              style={{ flex: 1, background: C.bg2, border: `2px solid ${C.border}`, borderRadius: 12, padding: "14px 16px", color: C.tx0, fontSize: 14, fontFamily: "monospace", transition: "border .2s" }}
+              className="landing-input"
               onFocus={e => e.target.style.borderColor = C.blue} onBlur={e => e.target.style.borderColor = C.border} />
-            <button onClick={loadReal} style={{ background: `linear-gradient(135deg, ${C.blue}, ${C.cyan})`, color: "#fff", border: "none", borderRadius: 12, padding: "14px 24px", fontSize: 15, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", boxShadow: `0 4px 24px ${C.blue}40` }}>⚡ Analyze</button>
+            <button onClick={loadReal} className="landing-btn">⚡ Analyze</button>
           </div>
           {error && <p style={{ color: C.red, marginBottom: 8, fontSize: 13 }}>{error}</p>}
 
@@ -849,18 +849,18 @@ export default function Home() {
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg0, color: C.tx1 }}>
-      <header style={{ background: C.bg1 + "ee", borderBottom: `1px solid ${C.border}`, padding: "8px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 100, backdropFilter: "blur(12px)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <span style={{ fontSize: 18, fontWeight: 800, color: "#fff", cursor: "pointer" }} onClick={reset}>Trader <span style={{ color: C.blue }}>BI</span></span>
-          <div style={{ display: "flex", gap: 3 }}>{tabs.map(t => <TabBtn key={t.id} active={tab === t.id} label={t.label} icon={t.icon} onClick={() => setTab(t.id)} />)}</div>
+      <header className="app-header">
+        <div className="header-top">
+          <span style={{ fontSize: 18, fontWeight: 800, color: "#fff", cursor: "pointer", flexShrink: 0 }} onClick={reset}>Trader <span style={{ color: C.blue }}>BI</span></span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            {mode === "demo" && <span style={{ color: C.orange, fontSize: 10, padding: "2px 8px", border: `1px solid ${C.orange}50`, borderRadius: 10, background: `${C.orange}15` }}>DEMO</span>}
+            <span style={{ color: C.tx2, fontSize: 11, fontFamily: "monospace" }}>{fmtAddr(addr)}</span>
+            <button onClick={reset} style={{ background: C.bg3, color: C.tx2, border: "none", borderRadius: 6, padding: "4px 8px", fontSize: 11, cursor: "pointer" }}>✕</button>
+          </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {mode === "demo" && <span style={{ color: C.orange, fontSize: 11, padding: "3px 10px", border: `1px solid ${C.orange}50`, borderRadius: 12, background: `${C.orange}15` }}>DEMO</span>}
-          <span style={{ color: C.tx2, fontSize: 11, fontFamily: "monospace" }}>{fmtAddr(addr)}</span>
-          <button onClick={reset} style={{ background: C.bg3, color: C.tx2, border: "none", borderRadius: 6, padding: "5px 10px", fontSize: 11, cursor: "pointer" }}>✕</button>
-        </div>
+        <div className="header-tabs">{tabs.map(t => <TabBtn key={t.id} active={tab === t.id} label={t.label} icon={t.icon} onClick={() => setTab(t.id)} />)}</div>
       </header>
-      <main style={{ maxWidth: 1180, margin: "0 auto", padding: "20px 16px" }}>
+      <main style={{ maxWidth: 1180, margin: "0 auto", padding: "16px 12px" }}>
         {tab === "dash" && <DashTab trades={trades} kpi={kpi} />}
         {tab === "trades" && <TradesTab trades={trades} />}
         {tab === "analytics" && <AnalyticsTab trades={trades} kpi={kpi} />}
